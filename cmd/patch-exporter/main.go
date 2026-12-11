@@ -41,6 +41,8 @@ Commands:
   find     -source S [-build B] -match WORDS      list files whose names contain words
   deps     -source S [-build B] SELECTION         show what an export would take
   export   -source S [-build B] SELECTION -out DIR [-patch N | -loose]
+  lean     -source S -build B [-cut] [SELECTION]  which Steam chunks hold those files (+ deps);
+                                                  BuildArchiver's "lean" download runs this
   inspect  FILE                                   read an archive back and check its layout
   verify   FILE -source S [-build B]              compare every entry with the build(s)
   version
@@ -76,6 +78,8 @@ func main() {
 		err = cmdExport(args, false)
 	case "export":
 		err = cmdExport(args, true)
+	case "lean":
+		err = cmdLean(args)
 	case "inspect":
 		err = cmdInspect(args)
 	case "verify":

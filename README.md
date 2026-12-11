@@ -79,6 +79,25 @@ per-entry buffer offsets and the header's two size fields are running sums of th
 to 256, as in the game's archives. `inspect` checks all of this on any archive, and `verify` compares every
 entry byte for byte with the build(s) it came from.
 
+## Lean downloads (`lean`, used by BuildArchiver)
+```
+patch-exporter lean -source STORE -build 2024-02-08 -cut                    # what the cut content of a build takes
+patch-exporter lean -source STORE -build 2024-02-08 -cut -files unit:0x7b4ef100dd15330e
+```
+`lean` works out which Steam chunks hold some files of one build: its cut content (`-cut`: files the
+`-against` build, by default the newest main-branch build, does not have) and/or a `-files`/`-list`
+selection, plus everything they reference. On a full game version archive (`-fetch none`, the default)
+it reports how much a lean download would take; `-chunks-out FILE` lists the chunks, `-list-out FILE`
+writes the picked files for `export -deps none`.
+
+[BuildArchiver](https://github.com/IveConqueredAllTheChippy/Norftech-HD2-Archive)'s **Lean download**
+runs it with `-fetch stdio` on a store that has only the build's file list: every time a read needs chunks
+the store lacks, `lean` prints `{"need":[sha,...],"why":"..."}` on standard output and waits for
+`{"ok":true}` (or `{"ok":false,"error":"..."}`) on standard input; BuildArchiver downloads them from
+Steam in the meantime. Reads are batched (all tables of contents first, then each level of references,
+then all picked files), so a download needs few round trips. The last line is `{"result":{...}}`.
+`-fetch copy:FULLSTORE` copies chunks from a full archive instead, to test a lean run without Steam.
+
 ## Using it from other programs
 The command line is the interface: pass a list file (`-list`), read `-json` output or the `-status` file.
 Exit code 0 means success. The Go package `patchexport` can also be imported (`Open`, `Resolve`,
