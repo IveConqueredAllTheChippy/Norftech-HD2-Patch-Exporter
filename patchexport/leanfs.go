@@ -25,6 +25,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/xypwn/filediver/buildarchive"
 )
 
 // ChunkFetcher puts missing chunks into the store (for example by having
@@ -73,7 +75,6 @@ type leanChunk struct {
 }
 
 func (c *leanChunk) UnmarshalJSON(b []byte) error {
-	var a []json.Number
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
 	var raw []any
@@ -83,22 +84,17 @@ func (c *leanChunk) UnmarshalJSON(b []byte) error {
 	if len(raw) != 3 {
 		return fmt.Errorf("chunk entry has %v fields, want 3", len(raw))
 	}
-	sha, ok := raw[0].(string)
-	if !ok {
+	sha, ok1 := raw[0].(string)
+	offN, ok2 := raw[1].(json.Number)
+	lenN, ok3 := raw[2].(json.Number)
+	if !ok1 || !ok2 || !ok3 {
 		return errors.New("chunk entry is not [sha, offset, length]")
 	}
-	for _, v := range raw[1:] {
-		n, ok := v.(json.Number)
-		if !ok {
-			return errors.New("chunk entry is not [sha, offset, length]")
-		}
-		a = append(a, n)
-	}
-	off, err := a[0].Int64()
+	off, err := offN.Int64()
 	if err != nil {
 		return err
 	}
-	ln, err := a[1].Int64()
+	ln, err := lenN.Int64()
 	if err != nil {
 		return err
 	}
@@ -106,31 +102,22 @@ func (c *leanChunk) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// IndexPath gives the index file of a build label in a store, matching the
-// way BuildArchiver names it ("2024-02-08" -> index/2024-02-08_None.json.gz).
-func IndexPath(storeDir, label string) (string, error) {
-	builds, err := Builds(storeDir)
-	if err != nil {
-		return "", err
-	}
-	want := label
-	if want == "newest" {
-		want = ""
-	}
-	if want == "" {
-		for i := len(builds) - 1; i >= 0; i-- {
-			if builds[i].Branch == "None" {
-				return filepath.Join(storeDir, "index", builds[i].Date+"_"+builds[i].Branch+".json.gz"), nil
-			}
-		}
-		b := builds[len(builds)-1]
-		return filepath.Join(storeDir, "index", b.Date+"_"+b.Branch+".json.gz"), nil
-	}
+// findBuild finds a build of a store by its label ("" or "newest": the
+// newest main-branch build), the way BuildArchiver and Filediver name builds.
+func findBuild(storeDir, label string) (*buildarchive.Build, error) {
 	s, err := openStore(storeDir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	b, err := s.Find(want)
+	if label == "newest" {
+		label = ""
+	}
+	return s.Find(label)
+}
+
+// IndexPath gives the index file of a build of a store.
+func IndexPath(storeDir, label string) (string, error) {
+	b, err := findBuild(storeDir, label)
 	if err != nil {
 		return "", err
 	}
@@ -140,10 +127,11 @@ func IndexPath(storeDir, label string) (string, error) {
 // OpenLeanStore opens one build of a (possibly lean) chunk store. fetch may
 // be nil: then a read of a missing chunk fails with [ErrChunkMissing].
 func OpenLeanStore(storeDir, build string, fetch ChunkFetcher) (*LeanStore, error) {
-	idxPath, err := IndexPath(storeDir, build)
+	b, err := findBuild(storeDir, build)
 	if err != nil {
 		return nil, err
 	}
+	idxPath := filepath.Join(storeDir, "index", b.Date+"_"+b.Branch+".json.gz")
 	f, err := os.Open(idxPath)
 	if err != nil {
 		return nil, err
@@ -154,30 +142,21 @@ func OpenLeanStore(storeDir, build string, fetch ChunkFetcher) (*LeanStore, erro
 		return nil, fmt.Errorf("%v: %w", filepath.Base(idxPath), err)
 	}
 	var idx struct {
-		Date   string      `json:"date"`
-		Branch string      `json:"branch"`
-		Title  string      `json:"title"`
-		Files  []*leanFile `json:"files"`
+		Title string      `json:"title"`
+		Files []*leanFile `json:"files"`
 	}
 	if err := json.NewDecoder(zr).Decode(&idx); err != nil {
 		return nil, fmt.Errorf("%v: %w", filepath.Base(idxPath), err)
 	}
 	ls := &LeanStore{
 		Dir:     storeDir,
+		Label:   b.Label(),
 		Title:   idx.Title,
 		fetch:   fetch,
 		files:   map[string]*leanFile{},
 		touched: map[string]int64{},
 		fetched: map[string]int64{},
 		cache:   newLeanCache(256 << 20),
-	}
-	base := strings.TrimSuffix(filepath.Base(idxPath), ".json.gz")
-	if i := strings.LastIndexByte(base, '_'); i > 0 && base[i+1:] != "None" {
-		ls.Label = base[:i] + " " + base[i+1:]
-	} else if i > 0 {
-		ls.Label = base[:i]
-	} else {
-		ls.Label = base
 	}
 	for _, fe := range idx.Files {
 		name := strings.ToLower(strings.ReplaceAll(fe.Name, "\\", "/"))

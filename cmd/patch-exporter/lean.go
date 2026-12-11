@@ -150,7 +150,6 @@ func cmdLean(args []string) error {
 	}
 
 	var fetcher pe.ChunkFetcher
-	resultOut := io.Writer(os.Stdout)
 	switch *fetch {
 	case "none", "":
 	case "stdio":
@@ -209,7 +208,7 @@ func cmdLean(args []string) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(resultOut, "%s\n", b)
+		_, err = fmt.Fprintf(os.Stdout, "%s\n", b)
 		return err
 	}
 	mib := func(n int64) float64 { return float64(n) / (1 << 20) }
@@ -218,17 +217,17 @@ func cmdLean(args []string) error {
 		fmt.Printf("Cut content against %s: %d files.\n", r.Against, r.CutFiles)
 	}
 	fmt.Printf("Picked %d files (%d asked for, the rest referenced), %.1f MiB of game files.\n", r.Files, r.AskedFiles, mib(r.FileBytes))
-	fmt.Printf("Chunks needed from %s: %d (%.1f MiB)", r.Build, r.Build1.NeededChunks, mib(r.Build1.NeededBytes))
+	fmt.Printf("Chunks needed from %s: %d (%.1f MiB)", r.Build, r.BuildChunks.NeededChunks, mib(r.BuildChunks.NeededBytes))
 	if r.Against != "" {
-		fmt.Printf("; from %s (tables of contents only): %d (%.1f MiB)", r.Against, r.Against1.NeededChunks, mib(r.Against1.NeededBytes))
+		fmt.Printf("; from %s (tables of contents only): %d (%.1f MiB)", r.Against, r.AgainstChunks.NeededChunks, mib(r.AgainstChunks.NeededBytes))
 	}
 	fmt.Println(".")
-	all := r.Build1.NeededBytes + r.Against1.NeededBytes
+	all := r.BuildChunks.NeededBytes + r.AgainstChunks.NeededBytes
 	if r.BuildBytes > 0 {
 		fmt.Printf("A lean download takes %.1f MiB, %.2f%% of the whole build.\n", mib(all), 100*float64(all)/float64(r.BuildBytes))
 	}
-	if r.Build1.FetchedChunks+r.Against1.FetchedChunks > 0 {
-		fmt.Printf("Fetched now: %d chunks (%.1f MiB).\n", r.Build1.FetchedChunks+r.Against1.FetchedChunks, mib(r.Build1.FetchedBytes+r.Against1.FetchedBytes))
+	if r.BuildChunks.FetchedChunks+r.AgainstChunks.FetchedChunks > 0 {
+		fmt.Printf("Fetched now: %d chunks (%.1f MiB).\n", r.BuildChunks.FetchedChunks+r.AgainstChunks.FetchedChunks, mib(r.BuildChunks.FetchedBytes+r.AgainstChunks.FetchedBytes))
 	}
 	for _, m := range r.Missing {
 		fmt.Printf("not in the build: %s\n", m)

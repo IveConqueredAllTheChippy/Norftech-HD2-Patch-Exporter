@@ -136,3 +136,16 @@ func TestLeanStoreRejectsBadChunkNames(t *testing.T) {
 		t.Fatal("CopyChunk took a bad name")
 	}
 }
+
+func TestLeanStoreLabelKeepsBranchNames(t *testing.T) {
+	dir := t.TempDir()
+	makeStore(t, dir, []byte("abc"), 2, false)
+	os.Rename(filepath.Join(dir, "index", "2024-02-08_None.json.gz"), filepath.Join(dir, "index", "2025-12-02_prod_slim.json.gz"))
+	ls, err := OpenLeanStore(dir, "2025-12-02 prod_slim", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ls.Label != "2025-12-02 prod_slim" {
+		t.Fatalf("label %q", ls.Label)
+	}
+}

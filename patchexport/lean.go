@@ -43,20 +43,20 @@ type LeanOptions struct {
 
 // LeanResult is what a lean run picked and what it needed.
 type LeanResult struct {
-	Build        string    `json:"build"`
-	Against      string    `json:"against,omitempty"`
-	CutFiles     int       `json:"cut_files,omitempty"`
-	AskedFiles   int       `json:"asked_files"`
-	Files        int       `json:"files"`
-	FileBytes    int64     `json:"file_bytes"`
-	Missing      []string  `json:"missing,omitempty"`
-	Notes        []string  `json:"notes,omitempty"`
-	LateFetches  int       `json:"late_fetches"`
-	BuildFiles   int       `json:"build_files"`
-	BuildBytes   int64     `json:"build_bytes"`
-	Build1       LeanStats `json:"build_chunks"`
-	Against1     LeanStats `json:"against_chunks"`
-	NeededChunks []string  `json:"-"`
+	Build         string    `json:"build"`
+	Against       string    `json:"against,omitempty"`
+	CutFiles      int       `json:"cut_files,omitempty"`
+	AskedFiles    int       `json:"asked_files"`
+	Files         int       `json:"files"`
+	FileBytes     int64     `json:"file_bytes"`
+	Missing       []string  `json:"missing,omitempty"`
+	Notes         []string  `json:"notes,omitempty"`
+	LateFetches   int       `json:"late_fetches"`
+	BuildFiles    int       `json:"build_files"`
+	BuildBytes    int64     `json:"build_bytes"`
+	BuildChunks   LeanStats `json:"build_chunks"`
+	AgainstChunks LeanStats `json:"against_chunks"`
+	NeededChunks  []string  `json:"-"`
 }
 
 // LeanRun is an opened lean build and the plan for it.
@@ -344,7 +344,6 @@ func Lean(ctx context.Context, storeDir string, opt LeanOptions) (*LeanRun, erro
 		for _, id := range keep {
 			wants = append(wants, Want{Name: id.Name, Type: id.Type, Text: fmt.Sprintf("%016x.%016x", id.Name.Value, id.Type.Value)})
 		}
-		res.Against1 = als.Stats()
 	}
 	if len(wants) == 0 {
 		return nil, fmt.Errorf("nothing to download: no files asked for")
@@ -455,10 +454,10 @@ func Lean(ctx context.Context, storeDir string, opt LeanOptions) (*LeanRun, erro
 		}
 	}
 	res.LateFetches = ls.Stats().FetchedChunks - before
-	res.Build1 = ls.Stats()
+	res.BuildChunks = ls.Stats()
 	res.NeededChunks = ls.Needed()
 	if run.against != nil {
-		res.Against1 = run.against.Stats()
+		res.AgainstChunks = run.against.Stats()
 		res.NeededChunks = append(res.NeededChunks, run.against.Needed()...)
 		slices.Sort(res.NeededChunks)
 		res.NeededChunks = slices.Compact(res.NeededChunks)
