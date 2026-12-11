@@ -1,0 +1,37 @@
+name: Release
+
+# Builds the exporter for Windows and Linux when a version tag (v*) is pushed and attaches
+# patch-exporter-<os>.zip to the release. Filediver's Extensions download takes
+# patch-exporter-windows.zip from the latest release and unpacks it as it is, so the program
+# must sit at the top of the zip.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test
+        run: go test ./...
+      - name: Build
+        run: |
+          mkdir -p dist/windows dist/linux
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${{ github.ref_name }}" -o dist/windows/patch-exporter.exe ./cmd/patch-exporter
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=${{ github.ref_name }}" -o dist/linux/patch-exporter ./cmd/patch-exporter
+          for os in windows linux; do cp README.md LICENSE THIRD-PARTY-NOTICES.md dist/$os/; done
+          (cd dist/windows && zip ../../patch-exporter-windows.zip *)
+          (cd dist/linux && zip ../../patch-exporter-linux.zip *)
+      - uses: softprops/action-gh-release@v3
+        with:
+          overwrite_files: false
+          files: |
+            patch-exporter-windows.zip
+            patch-exporter-linux.zip
