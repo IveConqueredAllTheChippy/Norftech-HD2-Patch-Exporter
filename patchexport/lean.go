@@ -466,7 +466,8 @@ func Lean(ctx context.Context, storeDir string, opt LeanOptions) (*LeanRun, erro
 				continue
 			}
 			if err != nil {
-				return nil, fmt.Errorf("game/%s: %w", name, err)
+				res.Notes = append(res.Notes, fmt.Sprintf("table game/%s could not be fetched: %v", name, err))
+				continue
 			}
 			res.TableBytes += int64(len(b))
 		}

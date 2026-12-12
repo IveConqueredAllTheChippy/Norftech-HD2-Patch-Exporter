@@ -312,7 +312,10 @@ func (ls *LeanStore) Needed() []string {
 
 // BuildSize sums the sizes of all the build's data files.
 func (ls *LeanStore) BuildSize() (files int, bytes int64) {
-	for _, fe := range ls.files {
+	for key, fe := range ls.files {
+		if strings.Contains(key, "/") {
+			continue // the viewing tables in game/
+		}
 		files++
 		bytes += fe.Size
 	}
