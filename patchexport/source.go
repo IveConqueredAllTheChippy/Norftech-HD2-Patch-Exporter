@@ -327,3 +327,40 @@ func (s *Source) Alignment(id stingray.FileID) (mainAlign, gpuAlign uint32) {
 	}
 	return
 }
+
+// ViewerTables are the data/game files Filediver reads to show models the
+// way the build had them: the type library, entity data (mounts, units,
+// visibility masks) and armour kit data. Only these are copied, never the
+// game's program files that also sit in data/game.
+var ViewerTables = []string{
+	"dl_library.dl_typelib",
+	"generated_entities.dl_bin",
+	"generated_customization_armor_sets.dl_bin",
+	"generated_customization_passive_bonuses.dl_bin",
+}
+
+// CopyTables copies the build's [ViewerTables] into dir and returns the
+// number of files and bytes; a build without one of them just lacks it. It is
+// for viewing folders only: never put game tables into a patch.
+func (s *Source) CopyTables(dir string) (int, int64, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return 0, 0, err
+	}
+	var n int
+	var total int64
+	for _, name := range ViewerTables {
+		b, err := fs.ReadFile(s.Dir.FS, "game/"+name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return n, total, err
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
+			return n, total, err
+		}
+		n++
+		total += int64(len(b))
+	}
+	return n, total, nil
+}

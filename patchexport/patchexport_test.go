@@ -177,3 +177,26 @@ func TestParseWant(t *testing.T) {
 		t.Fatalf("%+v %v", ws, err)
 	}
 }
+
+// Only the viewer tables are copied, never program files that share data/game.
+func TestCopyTablesWhitelist(t *testing.T) {
+	src := t.TempDir()
+	if _, err := WriteArchive(src, BootArchive, -1, testEntries(), nil, false); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(src, "game"), 0o755)
+	os.WriteFile(filepath.Join(src, "game", "game.dll"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(src, "game", "generated_entities.dl_bin"), []byte("ents"), 0o644)
+	s, err := Open(context.Background(), src, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "data", "game")
+	n, size, err := s.CopyTables(out)
+	if err != nil || n != 1 || size != 4 {
+		t.Fatal(n, size, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "game.dll")); err == nil {
+		t.Fatal("copied a program file")
+	}
+}

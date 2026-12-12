@@ -269,12 +269,14 @@ func cmdExport(args []string, write bool) error {
 	var out, baseS, status, header *string
 	var patch *int
 	var loose, force *bool
+	var tables *string
 	var maxSize *int64
 	if write {
 		out = c.fs.String("out", "", "output folder (never a game install)")
 		baseS = c.fs.String("archive", "9ba626afa44a3aa3", "archive the patch is named after (hash or name)")
 		patch = c.fs.Int("patch", 0, "patch number N in <archive>.patch_N")
-		loose = c.fs.Bool("loose", false, "write a plain archive (<archive> with no .patch_N) so the folder opens in Filediver as a game data folder")
+		loose = c.fs.Bool("loose", false, "write a folder that opens in Filediver as a game folder: OUT\\data\\9ba626afa44a3aa3 (plain archive, no .patch_N) plus OUT\\data\\game")
+		tables = c.fs.String("tables", "auto", "with -loose: copy the tables Filediver needs for kits, mounts and visibility masks (type library, entities, armour sets) into OUT\\data\\game: auto (the build of the first file asked for), none, or a build")
 		force = c.fs.Bool("force", false, "replace existing output files")
 		status = c.fs.String("status", "", "write progress as JSON to this file (for the Filediver add-on window)")
 		header = c.fs.String("header", "base", "header's unknown fields: base (copied from the named archive in the build) or zero")
@@ -423,11 +425,45 @@ func cmdExport(args []string, write bool) error {
 		total += n
 	}
 	pn := *patch
+	archDir := *out
 	if *loose {
 		pn = -1
+		// Filediver opens a game folder: <folder>\data holds the archives, and
+		// <folder>\data\game the tables. A folder of plain archives only opens as
+		// "fat" when the boot archive is among them.
+		if base != pe.BootArchive {
+			return fail(fmt.Errorf("-loose needs -archive 9ba626afa44a3aa3 (Filediver only opens such a folder when that archive is in it)"))
+		}
+		archDir = filepath.Join(*out, "data")
+		if err := pe.CheckOutputDir(archDir); err != nil {
+			return fail(err)
+		}
+		gameDir := filepath.Join(archDir, "game")
+		if err := os.MkdirAll(gameDir, 0o755); err != nil {
+			return fail(err)
+		}
+		if *tables != "none" {
+			var ts *pe.Source
+			if *tables == "auto" {
+				ts = plan.Files[0].Src
+			} else if o, err := c.openBuilds(st, []string{*tables}); err == nil {
+				ts = o[0]
+			} else {
+				return fail(fmt.Errorf("-tables: %w", err))
+			}
+			st.Set("writing", "copying game tables of build "+ts.Label, 0, 1)
+			n, size, err := ts.CopyTables(gameDir)
+			if err != nil {
+				res.Notes = append(res.Notes, fmt.Sprintf("could not copy the game tables of build %s: %v", ts.Label, err))
+			} else {
+				res.Notes = append(res.Notes, fmt.Sprintf("copied %d game table files (%.1f MiB) of build %s into data\\game, for viewing only", n, float64(size)/(1<<20), ts.Label))
+			}
+		}
+	} else if *tables != "auto" && *tables != "none" {
+		return fail(errors.New("-tables only goes with -loose: game tables never go into a patch"))
 	}
 	st.Set("writing", "writing the archive", 0, 1)
-	lay, err := pe.WriteArchive(*out, base, pn, entries, hdr, *force)
+	lay, err := pe.WriteArchive(archDir, base, pn, entries, hdr, *force)
 	if err != nil {
 		return fail(err)
 	}
@@ -449,7 +485,10 @@ func cmdExport(args []string, write bool) error {
 		return err
 	}
 	if !*jsonOut {
-		fmt.Printf("wrote %s (%d files, %.1f MiB) to %s\n", res.Archive, len(entries), float64(total)/(1<<20), *out)
+		fmt.Printf("wrote %s (%d files, %.1f MiB) to %s\n", res.Archive, len(entries), float64(total)/(1<<20), archDir)
+		if *loose {
+			fmt.Printf("open %s as the game folder in Filediver\n", *out)
+		}
 	}
 	return nil
 }

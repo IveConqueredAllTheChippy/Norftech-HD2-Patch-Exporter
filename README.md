@@ -2,8 +2,8 @@
 
 Takes game files out of archived Helldivers 2 builds and writes them into a small archive in the game's
 own format: `<archive>.patch_N` plus `<archive>.patch_N.stream` and `<archive>.patch_N.gpu_resources`.
-Use it to bring cut or older content into a patch for your own game, or to make a tiny archive that
-Filediver opens as a game folder.
+Use it to bring cut or older content into a patch for your own game, or to make a small folder that
+Filediver opens as a game folder, showing the models the way their own build had them.
 
 - Reads a **game version archive** made by [BuildArchiver](https://github.com/IveConqueredAllTheChippy/Norftech-HD2-Archive)
   (every archived build, read straight from its chunk store) or a **game data folder**.
@@ -61,7 +61,8 @@ it, and what it uses comes from the same build. `newest` is the newest main-bran
 | `-out DIR` | | output folder; refused when it is inside a game install |
 | `-archive` | `9ba626afa44a3aa3` | the archive the patch is named after (hash or name) |
 | `-patch N` | `0` | patch number; a higher number wins when two patches change the same file |
-| `-loose` | off | write a plain `<archive>` (no `.patch_N`): with the default name the folder opens in Filediver as a game folder |
+| `-loose` | off | write a viewing folder instead of a patch: `OUT\data\9ba626afa44a3aa3` (+ `.stream`, `.gpu_resources`) and `OUT\data\game`; open `OUT` in Filediver as the game folder |
+| `-tables` | `auto` | with `-loose`: copy the build's type library, entity and armour kit tables into `OUT\data\game`, so old models get their own visibility masks and mounts and the Kit Assembler can assemble them. `auto` = the build of the first file asked for, `none`, or a build. Never in a patch |
 | `-header` | `base` | header's unknown fields copied from the named archive in the build, or `zero` |
 | `-maxsize` | `0` | skip files larger than this many bytes |
 | `-force` | off | replace existing output files |
