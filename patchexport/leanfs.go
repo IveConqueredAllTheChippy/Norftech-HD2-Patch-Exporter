@@ -161,8 +161,8 @@ func OpenLeanStore(storeDir, build string, fetch ChunkFetcher) (*LeanStore, erro
 	for _, fe := range idx.Files {
 		name := strings.ToLower(strings.ReplaceAll(fe.Name, "\\", "/"))
 		rest, ok := strings.CutPrefix(name, "data/")
-		if !ok || strings.Contains(rest, "/") || rest == "" {
-			continue // only the flat data folder is read
+		if !ok || rest == "" || (strings.Contains(rest, "/") && !isViewerTable(rest)) {
+			continue // only the flat data folder is read (and the viewing tables in data/game)
 		}
 		var pos int64
 		for _, c := range fe.Chunks {
@@ -180,8 +180,19 @@ func OpenLeanStore(storeDir, build string, fetch ChunkFetcher) (*LeanStore, erro
 	if len(ls.files) == 0 {
 		return nil, fmt.Errorf("%v lists no data files", filepath.Base(idxPath))
 	}
-	ls.names = slices.Sorted(maps.Keys(ls.files))
+	for n := range ls.files {
+		if !strings.Contains(n, "/") { // the tables in game/ are opened by name only
+			ls.names = append(ls.names, n)
+		}
+	}
+	slices.Sort(ls.names)
 	return ls, nil
+}
+
+// isViewerTable reports whether a data-relative name is one of [ViewerTables] in game/.
+func isViewerTable(rest string) bool {
+	name, ok := strings.CutPrefix(rest, "game/")
+	return ok && slices.Contains(ViewerTables, name)
 }
 
 // SetWhy names the step reads are made for (passed on to the fetcher).

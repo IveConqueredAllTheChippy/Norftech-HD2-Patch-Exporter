@@ -39,6 +39,9 @@ type LeanOptions struct {
 	Fetch ChunkFetcher
 	// Say reports progress (may be nil).
 	Say func(string)
+	// Tables also fetches the build's [ViewerTables] (a few MiB), so a plain
+	// archive written from the lean store can carry them (export -loose).
+	Tables bool
 }
 
 // LeanResult is what a lean run picked and what it needed.
@@ -52,6 +55,7 @@ type LeanResult struct {
 	Missing       []string  `json:"missing,omitempty"`
 	Notes         []string  `json:"notes,omitempty"`
 	LateFetches   int       `json:"late_fetches"`
+	TableBytes    int64     `json:"table_bytes,omitempty"`
 	BuildFiles    int       `json:"build_files"`
 	BuildBytes    int64     `json:"build_bytes"`
 	BuildChunks   LeanStats `json:"build_chunks"`
@@ -454,6 +458,19 @@ func Lean(ctx context.Context, storeDir string, opt LeanOptions) (*LeanRun, erro
 		}
 	}
 	res.LateFetches = ls.Stats().FetchedChunks - before
+	if opt.Tables {
+		ls.SetWhy("the build's tables for viewing (type library, entities, armour sets)")
+		for _, name := range ViewerTables {
+			b, err := fs.ReadFile(src.Dir.FS, "game/"+name)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf("game/%s: %w", name, err)
+			}
+			res.TableBytes += int64(len(b))
+		}
+	}
 	res.BuildChunks = ls.Stats()
 	res.NeededChunks = ls.Needed()
 	if run.against != nil {

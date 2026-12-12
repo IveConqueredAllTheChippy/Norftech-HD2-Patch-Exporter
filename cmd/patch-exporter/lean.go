@@ -109,6 +109,7 @@ func cmdLean(args []string) error {
 	chunksOut := fs.String("chunks-out", "", "write the SHA-1 of every needed chunk here, one per line")
 	jsonOut := fs.Bool("json", false, "print the result as JSON")
 	quiet := fs.Bool("q", false, "no progress output")
+	tables := fs.Bool("tables", true, "also fetch the build's tables Filediver uses for kits, mounts and masks (a few MiB), for export -loose")
 	fs.Parse(args)
 	if *source == "" || *build == "" {
 		fs.Usage()
@@ -176,7 +177,7 @@ func cmdLean(args []string) error {
 	}
 	run, err := pe.Lean(context.Background(), *source, pe.LeanOptions{
 		Build: *build, Cut: *cut, Against: *against, Wants: wants,
-		Deps: mode, SameName: *sameName, Fetch: fetcher, Say: sayFn,
+		Deps: mode, SameName: *sameName, Fetch: fetcher, Say: sayFn, Tables: *tables,
 	})
 	if err != nil {
 		if errors.Is(err, pe.ErrChunkMissing) {
