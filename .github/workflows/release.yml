@@ -35,3 +35,21 @@ jobs:
           files: |
             patch-exporter-windows.zip
             patch-exporter-linux.zip
+      # Nexus Mods: a release made here by GITHUB_TOKEN does not start other workflows, so the upload
+      # runs in this job. Skipped until the repository has the NEXUS_API_KEY secret and the
+      # NEXUS_FILE_ID variable (Nexus file id: Files tab > Advanced, or Manage Files > edit);
+      # NEXUS_MOD_ID (the number in the page's address) adds a changelog line.
+      - name: Upload to Nexus Mods
+        if: ${{ vars.NEXUS_FILE_ID != '' && !contains(github.ref_name, '-') }}
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID }}
+          mod_id: ${{ vars.NEXUS_MOD_ID }}
+          filename: patch-exporter-windows.zip
+          version: ${{ github.ref_name }}
+          display_name: Patch Exporter (Windows)
+          description: patch-exporter.exe with README and licences. Windows 64-bit.
+          changelog: "${{ vars.NEXUS_MOD_ID != '' && format('Release notes: {0}/{1}/releases/tag/{2}', github.server_url, github.repository, github.ref_name) || '' }}"
+          archive_existing_version: true
+          update_mod_version: true
