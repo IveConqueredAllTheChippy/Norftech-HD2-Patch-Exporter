@@ -112,6 +112,10 @@ CGO_ENABLED=0 GOOS=windows go build -ldflags "-s -w -X main.version=v0.1.0" ./cm
 The game format readers come from Filediver; `go.mod` points `github.com/xypwn/filediver` at the HD2 tools
 fork's release tag.
 
+## Support Norftech
+If you like my work, consider supporting me on [Ko-fi](https://ko-fi.com/fatchippyman).
+Every donation goes straight to Norftech R&D (mostly chippy teas). Up the Norf.
+
 ## Licence and credits
 GPL-3.0-or-later (LICENSE). Written for IveConqueredAllTheChippy's HD2 tools. Built on Filediver
 (BSD-3-Clause, see THIRD-PARTY-NOTICES.md); the archive writer started as a test tool in the Filediver fork.
