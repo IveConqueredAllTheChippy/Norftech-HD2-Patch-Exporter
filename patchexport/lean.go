@@ -48,6 +48,9 @@ type LeanOptions struct {
 	// contents are then not read again. AgainstLabel names that build.
 	AgainstIDs   map[stingray.FileID]bool
 	AgainstLabel string
+	// EmptyOK makes a run that picks no file (a build without cut content)
+	// a success with nothing to fetch beyond its tables of contents.
+	EmptyOK bool
 	// Tables also fetches the build's [ViewerTables] (a few MiB), so a plain
 	// archive written from the lean store can carry them (export -loose).
 	Tables bool
@@ -372,7 +375,7 @@ func Lean(ctx context.Context, storeDir string, opt LeanOptions) (*LeanRun, erro
 			wants = append(wants, Want{Name: id.Name, Type: id.Type, Text: fmt.Sprintf("%016x.%016x", id.Name.Value, id.Type.Value)})
 		}
 	}
-	if len(wants) == 0 {
+	if len(wants) == 0 && !opt.EmptyOK {
 		return nil, fmt.Errorf("nothing to download: no files asked for")
 	}
 

@@ -101,7 +101,7 @@ then all picked files), so a download needs few round trips. The last line is `{
 
 Several builds against the same newest build: the first run writes that build's file list with
 `-against-ids-out FILE`, later runs take it with `-against-ids FILE` and don't read its tables of contents
-again (BuildArchiver's "All builds").
+again (BuildArchiver's "All builds"). `-empty-ok` makes a build with nothing to take (no cut content) a success.
 
 ### Size table (`sizes`)
 ```

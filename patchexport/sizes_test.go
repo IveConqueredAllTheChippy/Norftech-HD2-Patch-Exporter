@@ -183,3 +183,27 @@ func TestLeanAgainstIDs(t *testing.T) {
 		t.Fatal("the against build itself was accepted")
 	}
 }
+
+// A build without cut content is a success with -empty-ok.
+func TestLeanEmptyOK(t *testing.T) {
+	full, lean := t.TempDir(), t.TempDir()
+	twoBuilds(t, full, true)
+	twoBuilds(t, lean, false)
+	fe := &testFetcher{from: full, to: lean}
+	opt := LeanOptions{Build: "2024-02-08", Cut: true, Deps: DepsFull, Fetch: fe, Wants: []Want{{Name: stingray.Sum("content/a"), Text: "a"}}}
+	if _, err := Lean(context.Background(), lean, opt); err == nil {
+		t.Fatal("a list with no cut file was accepted without -empty-ok")
+	}
+	opt.EmptyOK = true
+	run, err := Lean(context.Background(), lean, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Result.Files != 0 || run.Result.CutFiles != 2 {
+		t.Fatalf("%+v", run.Result)
+	}
+	var b bytes.Buffer
+	if err := run.WriteList(&b); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -117,6 +117,7 @@ func cmdLean(args []string) error {
 	tables := fs.Bool("tables", true, "also fetch the build's tables Filediver uses for kits, mounts and masks (tens of MiB), for export -loose")
 	againstIDsOut := fs.String("against-ids-out", "", "with -cut: write the -against build's file list here (for -against-ids)")
 	againstIDsIn := fs.String("against-ids", "", "with -cut: take the -against build's files from this list (written by -against-ids-out)")
+	emptyOK := fs.Bool("empty-ok", false, "a build with nothing to take (no cut content) is not an error")
 	fs.Parse(args)
 	if *source == "" || *build == "" {
 		fs.Usage()
@@ -185,6 +186,7 @@ func cmdLean(args []string) error {
 	opt := pe.LeanOptions{
 		Build: *build, Cut: *cut, Against: *against, Wants: wants,
 		Deps: mode, SameName: *sameName, Fetch: fetcher, Say: sayFn, Tables: *tables,
+		EmptyOK: *emptyOK,
 	}
 	if *againstIDsIn != "" {
 		if !*cut {
