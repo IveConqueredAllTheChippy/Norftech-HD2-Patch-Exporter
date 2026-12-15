@@ -5,14 +5,18 @@
 package patchexport
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
+	"compress/gzip"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -39,6 +43,11 @@ type LeanOptions struct {
 	Fetch ChunkFetcher
 	// Say reports progress (may be nil).
 	Say func(string)
+	// AgainstIDs, when set (with Cut), are the against build's files, read
+	// from a file an earlier run wrote ([WriteAgainstIDs]): its tables of
+	// contents are then not read again. AgainstLabel names that build.
+	AgainstIDs   map[stingray.FileID]bool
+	AgainstLabel string
 	// Tables also fetches the build's [ViewerTables] (a few MiB), so a plain
 	// archive written from the lean store can carry them (export -loose).
 	Tables bool
@@ -61,6 +70,9 @@ type LeanResult struct {
 	BuildChunks   LeanStats `json:"build_chunks"`
 	AgainstChunks LeanStats `json:"against_chunks"`
 	NeededChunks  []string  `json:"-"`
+	// AgainstIDs are the against build's files (when its tables of contents
+	// were read in this run), for [WriteAgainstIDs].
+	AgainstIDs map[stingray.FileID]bool `json:"-"`
 }
 
 // LeanRun is an opened lean build and the plan for it.
@@ -312,24 +324,35 @@ func Lean(ctx context.Context, storeDir string, opt LeanOptions) (*LeanRun, erro
 		}
 	}
 	if opt.Cut {
-		als, asrc, err := OpenLeanSource(ctx, storeDir, opt.Against, opt.Fetch, opt.Say)
-		if err != nil {
-			return nil, fmt.Errorf("opening the build to compare with: %w", err)
+		againstIDs := opt.AgainstIDs
+		if againstIDs != nil {
+			res.Against = opt.AgainstLabel
+			say(opt, "files of %s read from the earlier run (its tables of contents are not read again)", opt.AgainstLabel)
+		} else {
+			als, asrc, err := OpenLeanSource(ctx, storeDir, opt.Against, opt.Fetch, opt.Say)
+			if err != nil {
+				return nil, fmt.Errorf("opening the build to compare with: %w", err)
+			}
+			run.against = als
+			res.Against = als.Label
+			againstIDs = make(map[stingray.FileID]bool, len(asrc.Dir.Files))
+			for id := range asrc.Dir.Files {
+				againstIDs[id] = true
+			}
+			res.AgainstIDs = againstIDs
 		}
-		run.against = als
-		res.Against = als.Label
-		if als.Label == ls.Label {
+		if res.Against == ls.Label {
 			return nil, fmt.Errorf("build %s is the build it is compared with, so it has no cut content", ls.Label)
 		}
 		var cut []stingray.FileID
 		for id := range src.Dir.Files {
-			if len(asrc.Dir.Files[id]) == 0 {
+			if !againstIDs[id] {
 				cut = append(cut, id)
 			}
 		}
 		slices.SortFunc(cut, func(a, b stingray.FileID) int { return a.Cmp(b) })
 		res.CutFiles = len(cut)
-		say(opt, "%s has %d files that %s does not have (cut content)", ls.Label, len(cut), als.Label)
+		say(opt, "%s has %d files that %s does not have (cut content)", ls.Label, len(cut), res.Against)
 		var keep []stingray.FileID
 		if len(wants) == 0 {
 			keep = cut
@@ -495,4 +518,59 @@ func (run *LeanRun) WriteList(w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// WriteAgainstIDs writes a build's file list (name and type hashes, gzip)
+// so later lean runs against the same build skip its tables of contents.
+func WriteAgainstIDs(path, label string, ids map[stingray.FileID]bool) error {
+	return writeFileAtomic(path, func(w io.Writer) error {
+		zw := gzip.NewWriter(w)
+		if _, err := fmt.Fprintf(zw, "# files of build\t%s\n", label); err != nil {
+			return err
+		}
+		sorted := slices.SortedFunc(maps.Keys(ids), func(a, b stingray.FileID) int { return a.Cmp(b) })
+		for _, id := range sorted {
+			if _, err := fmt.Fprintf(zw, "%016x.%016x\n", id.Name.Value, id.Type.Value); err != nil {
+				return err
+			}
+		}
+		return zw.Close()
+	})
+}
+
+// ReadAgainstIDs reads what [WriteAgainstIDs] wrote: the build label and its files.
+func ReadAgainstIDs(path string) (string, map[stingray.FileID]bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", nil, err
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		return "", nil, fmt.Errorf("%s: %w", path, err)
+	}
+	sc := bufio.NewScanner(zr)
+	label := ""
+	ids := map[stingray.FileID]bool{}
+	for line := 1; sc.Scan(); line++ {
+		s := sc.Text()
+		if l, ok := strings.CutPrefix(s, "# files of build\t"); ok && line == 1 {
+			label = l
+			continue
+		}
+		n, t, ok := strings.Cut(s, ".")
+		name, err1 := stingray.ParseHash(n)
+		typ, err2 := stingray.ParseHash(t)
+		if !ok || err1 != nil || err2 != nil {
+			return "", nil, fmt.Errorf("%s line %d: not a file id", path, line)
+		}
+		ids[stingray.FileID{Name: name, Type: typ}] = true
+	}
+	if err := sc.Err(); err != nil {
+		return "", nil, err
+	}
+	if label == "" || len(ids) == 0 {
+		return "", nil, fmt.Errorf("%s: not a build file list", path)
+	}
+	return label, ids, nil
 }

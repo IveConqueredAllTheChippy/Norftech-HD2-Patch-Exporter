@@ -25,9 +25,14 @@ those chunks into a chunk store.
 
   patch-exporter lean -source STORE -build B [-cut [-against A]] [-files ..|-list FILE]
                       [-deps full] [-fetch none|stdio] [-list-out FILE] [-chunks-out FILE] [-json]
+                      [-against-ids-out FILE | -against-ids FILE]
 
 -cut takes every file of B that build A (default: the newest main-branch build)
 does not have. With -files/-list as well, only the cut files they name.
+
+-against-ids-out writes the -against build's file list; a later run with
+-against-ids FILE takes it from there instead of reading that build's tables of
+contents again (BuildArchiver's "All builds" reads them once for every build).
 
 -fetch none (default) plans only: every chunk must already be in the store, so
 run it on a full game version archive to see what a lean download would take.
@@ -110,6 +115,8 @@ func cmdLean(args []string) error {
 	jsonOut := fs.Bool("json", false, "print the result as JSON")
 	quiet := fs.Bool("q", false, "no progress output")
 	tables := fs.Bool("tables", true, "also fetch the build's tables Filediver uses for kits, mounts and masks (tens of MiB), for export -loose")
+	againstIDsOut := fs.String("against-ids-out", "", "with -cut: write the -against build's file list here (for -against-ids)")
+	againstIDsIn := fs.String("against-ids", "", "with -cut: take the -against build's files from this list (written by -against-ids-out)")
 	fs.Parse(args)
 	if *source == "" || *build == "" {
 		fs.Usage()
@@ -175,15 +182,34 @@ func cmdLean(args []string) error {
 			fmt.Fprintf(os.Stderr, "[%5.1fs] %s\n", time.Since(start).Seconds(), s)
 		}
 	}
-	run, err := pe.Lean(context.Background(), *source, pe.LeanOptions{
+	opt := pe.LeanOptions{
 		Build: *build, Cut: *cut, Against: *against, Wants: wants,
 		Deps: mode, SameName: *sameName, Fetch: fetcher, Say: sayFn, Tables: *tables,
-	})
+	}
+	if *againstIDsIn != "" {
+		if !*cut {
+			return errors.New("-against-ids needs -cut")
+		}
+		label, ids, err := pe.ReadAgainstIDs(*againstIDsIn)
+		if err != nil {
+			return err
+		}
+		if *against != "" && !strings.EqualFold(strings.ReplaceAll(*against, "_", " "), strings.ReplaceAll(label, "_", " ")) {
+			return fmt.Errorf("%s lists the files of %s, not of -against %s", *againstIDsIn, label, *against)
+		}
+		opt.AgainstIDs, opt.AgainstLabel = ids, label
+	}
+	run, err := pe.Lean(context.Background(), *source, opt)
 	if err != nil {
 		if errors.Is(err, pe.ErrChunkMissing) {
 			return fmt.Errorf("%w\n(with -fetch none every chunk must be in the store: plan on a full game version archive)", err)
 		}
 		return err
+	}
+	if *againstIDsOut != "" && run.Result.AgainstIDs != nil {
+		if err := pe.WriteAgainstIDs(*againstIDsOut, run.Result.Against, run.Result.AgainstIDs); err != nil {
+			return err
+		}
 	}
 	if *listOut != "" {
 		if err := writeFileWith(*listOut, run.WriteList); err != nil {

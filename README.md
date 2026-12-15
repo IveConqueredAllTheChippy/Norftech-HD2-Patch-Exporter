@@ -99,6 +99,21 @@ Steam in the meantime. Reads are batched (all tables of contents first, then eac
 then all picked files), so a download needs few round trips. The last line is `{"result":{...}}`.
 `-fetch copy:FULLSTORE` copies chunks from a full archive instead, to test a lean run without Steam.
 
+Several builds against the same newest build: the first run writes that build's file list with
+`-against-ids-out FILE`, later runs take it with `-against-ids FILE` and don't read its tables of contents
+again (BuildArchiver's "All builds").
+
+### Size table (`sizes`)
+```
+patch-exporter sizes -source FULLSTORE -cut-list cut-content.tsv -out lean-sizes.tsv.gz [-resume]
+```
+Measures, on a full game version archive, what lean downloads take: for every build the chunks of its
+tables of contents, of its viewing tables and of its cut content (with what it uses); with `-cut-list`
+(Filediver's cut-content list) also each listed file in its first and last build, with and without what
+it uses; and a last line that counts every chunk once over all builds. BuildArchiver and Filediver ship
+this table to show "about X MiB" before a download. It holds sizes, build labels and the list's file
+hashes only: no game data, no chunk ids (those stay next to the table in `OUT.chunks/`, for `-resume`).
+
 ## Using it from other programs
 The command line is the interface: pass a list file (`-list`), read `-json` output or the `-status` file.
 Exit code 0 means success. The Go package `patchexport` can also be imported (`Open`, `Resolve`,

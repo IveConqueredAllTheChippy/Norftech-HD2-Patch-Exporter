@@ -43,6 +43,7 @@ Commands:
   export   -source S [-build B] SELECTION -out DIR [-patch N | -loose]
   lean     -source S -build B [-cut] [SELECTION]  which Steam chunks hold those files (+ deps);
                                                   BuildArchiver's "lean" download runs this
+  sizes    -source FULLSTORE -out FILE            measure lean download sizes (the shipped size table)
   inspect  FILE                                   read an archive back and check its layout
   verify   FILE -source S [-build B]              compare every entry with the build(s)
   version
@@ -80,6 +81,8 @@ func main() {
 		err = cmdExport(args, true)
 	case "lean":
 		err = cmdLean(args)
+	case "sizes":
+		err = cmdSizes(args)
 	case "inspect":
 		err = cmdInspect(args)
 	case "verify":
