@@ -1,0 +1,50 @@
+name: Upload to Nexus Mods
+
+# By hand only (Actions > Upload to Nexus Mods > Run workflow; leave the tag blank for the latest release).
+# Normal releases upload from release.yml, in the same job that builds them.
+# Nexus page: https://www.nexusmods.com/helldivers2/mods/19707, file 77287 (variables NEXUS_MOD_ID /
+# NEXUS_FILE_ID override). Needs the NEXUS_API_KEY secret.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload (blank = latest release)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  nexus:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      NEXUS_API_KEY_SET: ${{ secrets.NEXUS_API_KEY != '' }}
+    steps:
+      - name: Download the release file
+        id: get
+        if: ${{ env.NEXUS_API_KEY_SET == 'true' }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            echo "TAG=$TAG" >> "$GITHUB_ENV"
+          fi
+          echo "Release: $TAG"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p patch-exporter-windows.zip -D upload --clobber
+          echo "file=upload/patch-exporter-windows.zip" >> "$GITHUB_OUTPUT"
+      - name: Upload to Nexus Mods
+        if: ${{ steps.get.outputs.file != '' }}
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID || '77287' }}
+          mod_id: ${{ vars.NEXUS_MOD_ID || '19707' }}
+          filename: ${{ steps.get.outputs.file }}
+          version: ${{ env.TAG }}
+          display_name: Patch Exporter Windows
+          description: patch-exporter.exe with README and licences. Windows 64-bit.
+          changelog: "${{ format('Release notes: {0}/{1}/releases/tag/{2}', github.server_url, github.repository, env.TAG) }}"
+          archive_existing_version: true
+          update_mod_version: true
