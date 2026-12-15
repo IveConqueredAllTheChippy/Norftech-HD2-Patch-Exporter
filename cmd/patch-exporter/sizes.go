@@ -119,9 +119,30 @@ func cmdSizes(args []string) error {
 	if err != nil {
 		return err
 	}
-	againstLabel, againstIDs, againstTOC, err := pe.AgainstIDs(ctx, *source, ab.Label())
-	if err != nil {
-		return fmt.Errorf("opening %s: %w", ab.Label(), err)
+	// The against build's files and ToC chunks are kept next to the chunk
+	// sets, so -resume does not read its tables of contents again.
+	idsPath := filepath.Join(*chunkSets, "against.ids.gz")
+	var againstLabel string
+	var againstIDs map[stingray.FileID]bool
+	var againstTOC pe.ChunkSet
+	if *resume {
+		if l, ids, err := pe.ReadAgainstIDs(idsPath); err == nil && l == ab.Label() {
+			if bc, err := pe.LoadChunkSets(*chunkSets, "against"); err == nil && len(bc.TOC) > 0 {
+				againstLabel, againstIDs, againstTOC = l, ids, bc.TOC
+			}
+		}
+	}
+	if againstIDs == nil {
+		againstLabel, againstIDs, againstTOC, err = pe.AgainstIDs(ctx, *source, ab.Label())
+		if err != nil {
+			return fmt.Errorf("opening %s: %w", ab.Label(), err)
+		}
+		if err := pe.SaveChunkSets(*chunkSets, "against", pe.BuildChunks{TOC: againstTOC}); err != nil {
+			return err
+		}
+		if err := pe.WriteAgainstIDs(idsPath, againstLabel, againstIDs); err != nil {
+			return err
+		}
 	}
 	sayf("cut content is measured against %s (%d files, tables of contents %.1f MiB)", againstLabel, len(againstIDs), mib(againstTOC.Bytes(nil)))
 
@@ -197,10 +218,12 @@ func cmdSizes(args []string) error {
 			sayf("  %s skipped: %v", label, err)
 			continue
 		}
-		if err := pe.SaveChunkSets(*chunkSets, label, bc); err != nil {
+		// Lines first, then the chunk sets: a build counts as done (-resume)
+		// only once both are written.
+		if err := appendLines(func(w io.Writer) error { return pe.WriteBuildLines(w, bs, files) }); err != nil {
 			return err
 		}
-		if err := appendLines(func(w io.Writer) error { return pe.WriteBuildLines(w, bs, files) }); err != nil {
+		if err := pe.SaveChunkSets(*chunkSets, label, bc); err != nil {
 			return err
 		}
 		sayf("  tables of contents %.1f MiB, viewing tables %.1f MiB, %d cut files %.1f MiB, %d listed files measured",
