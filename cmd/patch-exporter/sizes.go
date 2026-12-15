@@ -82,6 +82,7 @@ func cmdSizes(args []string) error {
 	plain := strings.TrimSuffix(*out, ".gz") + ".part"
 	done := map[string]bool{}
 	var kept []string
+	var partAgainst string // the against build the kept lines were measured with
 	if *resume {
 		if f, err := os.Open(plain); err == nil {
 			sc := bufio.NewScanner(f)
@@ -89,6 +90,9 @@ func cmdSizes(args []string) error {
 			for sc.Scan() {
 				l := sc.Text()
 				p := strings.Split(l, "\t")
+				if p[0] == "against" && len(p) > 1 {
+					partAgainst = p[1]
+				}
 				if p[0] == "build" && len(p) > 1 {
 					// a build counts as done once its chunk sets are saved
 					if _, err := os.Stat(filepath.Join(*chunkSets, strings.NewReplacer(" ", "_", ":", "-").Replace(p[1])+".chunks.gz")); err == nil {
@@ -118,6 +122,11 @@ func cmdSizes(args []string) error {
 	ab, err := store.Find(*against)
 	if err != nil {
 		return err
+	}
+	if len(done) > 0 && partAgainst != ab.Label() {
+		// cut sizes of the kept lines were measured against another build: start over
+		sayf("resume: the kept lines were measured against %q, not %s; measuring every build again", partAgainst, ab.Label())
+		done, kept = map[string]bool{}, nil
 	}
 	// The against build's files and ToC chunks are kept next to the chunk
 	// sets, so -resume does not read its tables of contents again.
@@ -204,8 +213,8 @@ func cmdSizes(args []string) error {
 		if want != nil && !want[label] {
 			continue
 		}
-		measured = append(measured, label)
 		if done[label] {
+			measured = append(measured, label)
 			continue
 		}
 		opt := pe.SizesOptions{Rows: byBuild[label], SameName: *sameName}
@@ -226,6 +235,7 @@ func cmdSizes(args []string) error {
 		if err := pe.SaveChunkSets(*chunkSets, label, bc); err != nil {
 			return err
 		}
+		measured = append(measured, label) // only builds measured now or kept count in "all"
 		sayf("  tables of contents %.1f MiB, viewing tables %.1f MiB, %d cut files %.1f MiB, %d listed files measured",
 			mib(bs.TOCBytes), mib(bs.TablesBytes), bs.CutFiles, mib(bs.CutBytes), len(files))
 	}

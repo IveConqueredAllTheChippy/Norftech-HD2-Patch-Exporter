@@ -17,6 +17,7 @@ import (
 	"time"
 
 	pe "github.com/IveConqueredAllTheChippy/Norftech-HD2-Patch-Exporter/patchexport"
+	"github.com/xypwn/filediver/buildarchive"
 )
 
 const leanUsage = `patch-exporter lean: work out which Steam chunks hold some files of one
@@ -196,8 +197,17 @@ func cmdLean(args []string) error {
 		if err != nil {
 			return err
 		}
-		if *against != "" && !strings.EqualFold(strings.ReplaceAll(*against, "_", " "), strings.ReplaceAll(label, "_", " ")) {
-			return fmt.Errorf("%s lists the files of %s, not of -against %s", *againstIDsIn, label, *against)
+		if *against != "" {
+			// resolve -against the way the store does (prefix, '_'/':' spellings)
+			want := *against
+			if st, err := buildarchive.Open(*source, 0); err == nil {
+				if fb, err := st.Find(*against); err == nil {
+					want = fb.Label()
+				}
+			}
+			if !strings.EqualFold(strings.ReplaceAll(want, "_", " "), strings.ReplaceAll(label, "_", " ")) {
+				return fmt.Errorf("%s lists the files of %s, not of -against %s", *againstIDsIn, label, *against)
+			}
 		}
 		opt.AgainstIDs, opt.AgainstLabel = ids, label
 	}
