@@ -34,17 +34,34 @@ jobs:
           echo "Release: $TAG"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p patch-exporter-windows.zip -D upload --clobber
           echo "file=upload/patch-exporter-windows.zip" >> "$GITHUB_OUTPUT"
-      - name: Upload to Nexus Mods
+      - name: Find the Nexus ids
+        id: ids
         if: ${{ steps.get.outputs.file != '' }}
+        env:
+          NEXUS_API_KEY: ${{ secrets.NEXUS_API_KEY }}
+          FILE: ${{ vars.NEXUS_FILE_ID || '77287' }}
+          MOD: ${{ vars.NEXUS_MOD_ID || '19707' }}
+        run: |
+          # The numbers on the Nexus page (mods/NNNNN, file_id=NNNNN) are game-scoped ids; the upload API
+          # wants its own ids, so look them up from the page numbers.
+          api() { curl -fsS -H "apikey: $NEXUS_API_KEY" -H "User-Agent: Nexus-Mods/upload-action" "https://api.nexusmods.com/v3$1"; }
+          file=$(api "/games/helldivers2/mod-file-versions/$FILE" | jq -r '.data.file.id // empty')
+          [ -n "$file" ] || { echo "::error::Nexus file $FILE not found on helldivers2"; exit 1; }
+          mod=$(api "/games/helldivers2/mods/$MOD" | jq -r '.data.id // empty' || true)
+          echo "Nexus file $FILE -> mod file $file; mod $MOD -> ${mod:-not found, no changelog}"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "mod=$mod" >> "$GITHUB_OUTPUT"
+      - name: Upload to Nexus Mods
+        if: ${{ steps.ids.outputs.file != '' }}
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUS_API_KEY }}
-          file_id: ${{ vars.NEXUS_FILE_ID || '77287' }}
-          mod_id: ${{ vars.NEXUS_MOD_ID || '19707' }}
+          file_id: ${{ steps.ids.outputs.file }}
+          mod_id: ${{ steps.ids.outputs.mod }}
           filename: ${{ steps.get.outputs.file }}
           version: ${{ env.TAG }}
           display_name: Patch Exporter Windows
           description: patch-exporter.exe with README and licences. Windows 64-bit.
-          changelog: "${{ format('Release notes: {0}/{1}/releases/tag/{2}', github.server_url, github.repository, env.TAG) }}"
+          changelog: "${{ steps.ids.outputs.mod != '' && format('Release notes: {0}/{1}/releases/tag/{2}', github.server_url, github.repository, env.TAG) || '' }}"
           archive_existing_version: true
           update_mod_version: true
